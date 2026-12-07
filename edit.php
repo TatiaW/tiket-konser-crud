@@ -6,10 +6,10 @@ if (!isset($_GET['id']) || !is_numeric($_GET['id'])) {
     exit;
 }
 
-$id    = (int)$_GET['id'];
-$error = '';
+$id          = (int)$_GET['id'];
+$error       = '';
+$statusIndex = cekStatusIndex($pdo);
 
-// Ambil data tiket berdasarkan Primary Key id_tiket
 $stmt = $pdo->prepare("SELECT * FROM tiket WHERE id_tiket = :id");
 $stmt->execute([':id' => $id]);
 $tiket = $stmt->fetch();
@@ -30,7 +30,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $tanggal_pembelian = str_replace('T', ' ', $_POST['tanggal_pembelian']);
 
     try {
-        $sql = "UPDATE tiket SET
+        $sql = "EXPLAIN ANALYZE
+                UPDATE tiket SET
                     kode_tiket = :kode_tiket,
                     nama = :nama,
                     kategori_tiket = :kategori_tiket,
@@ -52,8 +53,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             ':email'             => $email,
             ':id'                => $id,
         ]);
+        $planLines = $updateStmt->fetchAll(PDO::FETCH_COLUMN);
 
-        header("Location: index.php?msg=" . urlencode("Tiket $kode_tiket berhasil diperbarui!"));
+        $readableSql = "EXPLAIN ANALYZE\nUPDATE tiket SET kode_tiket = '" . addslashes($kode_tiket)
+            . "', nama = '" . addslashes($nama) . "', email = '" . addslashes($email)
+            . "', status_tiket = '" . addslashes($status_tiket) . "'\nWHERE id_tiket = {$id};";
+
+        simpanLogQuery($statusIndex['aktif'], 'UPDATE', $readableSql, $planLines);
+
+        header("Location: index.php?msg=" . urlencode("Tiket $kode_tiket berhasil diperbarui! Cek detail waktu UPDATE pada panel Monitor Log."));
         exit;
     } catch (PDOException $e) {
         if ($e->getCode() === '23505') {
@@ -75,9 +83,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 <body class="bg-light">
 
 <div class="container py-4" style="max-width: 720px;">
-    <div class="card shadow-sm">
+    <div class="card shadow-sm border-0">
         <div class="card-header bg-warning d-flex justify-content-between align-items-center">
-            <h5 class="mb-0 fw-bold">Edit Data Tiket (ID: <?= $tiket['id_tiket'] ?>)</h5>
+            <div>
+                <h5 class="mb-0 fw-bold">Edit Data Tiket (ID: <?= $tiket['id_tiket'] ?>)</h5>
+                <small class="text-dark">
+                    Mode Database: <strong><?= $statusIndex['aktif'] ? 'Sesudah Index (ON)' : 'Sebelum Index (OFF)' ?></strong>
+                </small>
+            </div>
             <a href="index.php" class="btn btn-sm btn-dark">Kembali</a>
         </div>
         <div class="card-body">
@@ -136,7 +149,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 </div>
 
                 <div class="mt-4 d-flex gap-2">
-                    <button type="submit" class="btn btn-warning fw-semibold">Update Tiket</button>
+                    <button type="submit" class="btn btn-warning fw-semibold">Update &amp; Rekam Performa</button>
                     <a href="index.php" class="btn btn-secondary">Batal</a>
                 </div>
             </form>

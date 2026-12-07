@@ -3,6 +3,7 @@ require 'koneksi.php';
 date_default_timezone_set('Asia/Jakarta');
 
 $error = '';
+$statusIndex = cekStatusIndex($pdo);
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $kode_tiket        = trim($_POST['kode_tiket']);
@@ -15,7 +16,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $tanggal_pembelian = str_replace('T', ' ', $_POST['tanggal_pembelian']);
 
     try {
-        $sql = "INSERT INTO tiket (kode_tiket, nama, kategori_tiket, kode_kursi, tanggal_pembelian, harga_tiket, status_tiket, email)
+        $sql = "EXPLAIN ANALYZE
+                INSERT INTO tiket (kode_tiket, nama, kategori_tiket, kode_kursi, tanggal_pembelian, harga_tiket, status_tiket, email)
                 VALUES (:kode_tiket, :nama, :kategori_tiket, :kode_kursi, :tanggal_pembelian, :harga_tiket, :status_tiket, :email)";
         $stmt = $pdo->prepare($sql);
         $stmt->execute([
@@ -28,8 +30,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             ':status_tiket'      => $status_tiket,
             ':email'             => $email,
         ]);
+        $planLines = $stmt->fetchAll(PDO::FETCH_COLUMN);
 
-        header("Location: index.php?msg=" . urlencode("Tiket $kode_tiket berhasil ditambahkan!"));
+        $readableSql = "EXPLAIN ANALYZE\nINSERT INTO tiket (kode_tiket, nama, kategori_tiket, kode_kursi, tanggal_pembelian, harga_tiket, status_tiket, email)\nVALUES ('"
+            . addslashes($kode_tiket) . "', '" . addslashes($nama) . "', '" . addslashes($kategori_tiket) . "', '"
+            . addslashes($kode_kursi) . "', '" . addslashes($tanggal_pembelian) . "', {$harga_tiket}, '"
+            . addslashes($status_tiket) . "', '" . addslashes($email) . "');";
+
+        simpanLogQuery($statusIndex['aktif'], 'INSERT', $readableSql, $planLines);
+
+        header("Location: index.php?msg=" . urlencode("Tiket $kode_tiket berhasil ditambahkan! Cek detail waktu INSERT pada panel Monitor Log."));
         exit;
     } catch (PDOException $e) {
         if ($e->getCode() === '23505') {
@@ -51,9 +61,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 <body class="bg-light">
 
 <div class="container py-4" style="max-width: 720px;">
-    <div class="card shadow-sm">
+    <div class="card shadow-sm border-0">
         <div class="card-header bg-dark text-white d-flex justify-content-between align-items-center">
-            <h5 class="mb-0">Tambah Data Tiket Baru</h5>
+            <div>
+                <h5 class="mb-0">Tambah Data Tiket Baru</h5>
+                <small class="text-light">
+                    Mode Database: <strong><?= $statusIndex['aktif'] ? 'Sesudah Index (ON)' : 'Sebelum Index (OFF)' ?></strong>
+                </small>
+            </div>
             <a href="index.php" class="btn btn-sm btn-outline-light">Kembali</a>
         </div>
         <div class="card-body">
@@ -65,7 +80,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 <div class="row g-3">
                     <div class="col-md-6">
                         <label class="form-label fw-semibold">Kode Tiket (Unik)</label>
-                        <input type="text" name="kode_tiket" class="form-control" placeholder="Contoh: TKT-100005"
+                        <input type="text" name="kode_tiket" class="form-control" placeholder="Contoh: TKT-100010"
                                value="<?= isset($_POST['kode_tiket']) ? htmlspecialchars($_POST['kode_tiket']) : '' ?>" required>
                     </div>
                     <div class="col-md-6">
@@ -111,7 +126,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 </div>
 
                 <div class="mt-4 d-flex gap-2">
-                    <button type="submit" class="btn btn-primary">Simpan Tiket</button>
+                    <button type="submit" class="btn btn-primary">Simpan &amp; Rekam Performa</button>
                     <a href="index.php" class="btn btn-secondary">Batal</a>
                 </div>
             </form>
